@@ -1,0 +1,133 @@
+<!-- index.html -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>新年胶囊</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>
+        body { margin:0; padding:0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; background: linear-gradient(135deg, #ffe5e5, #fff5ba); color: #333; }
+        .container { max-width: 500px; margin: 40px auto; padding: 20px; background: #fff; border-radius: 10px; box-shadow: 0 0 10px rgba(0,0,0,0.1);}
+        h1 { text-align:center; color: #d83e3e; }
+        label { display:block; margin-top:15px; }
+        input, textarea, select { width:100%; padding:8px; margin-top:5px; box-sizing:border-box; border-radius:5px; border:1px solid #ccc; }
+        button { margin-top:20px; padding:10px 15px; background:#d83e3e; border:none; color:#fff; border-radius:5px; cursor:pointer; }
+        button:hover { background:#b83434; }
+        .message { margin-top:15px; padding:10px; background: #f0f8ff; border:1px solid #add8e6; border-radius:5px; }
+        .link { word-break:break-all; color:#3366bb; }
+        @media (max-width: 480px) { .container { margin: 10px; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>新年胶囊</h1>
+    <!-- 创建胶囊表单 -->
+    <div id="createDiv">
+        <label>您的姓名（胶囊名）：<input type="text" id="ownerName"></label>
+        <label>设置密码（可选）：<input type="password" id="capsulePwd"></label>
+        <button id="createBtn">创建胶囊</button>
+        <div id="linkDiv" class="message" style="display:none;">
+            <p>胶囊已创建！请复制分享链接给朋友：</p>
+            <p class="link" id="capsuleLink"></p>
+            <button id="copyBtn">复制链接</button>
+        </div>
+    </div>
+
+    <!-- 添加祝福表单 -->
+    <div id="messageDiv" style="display:none;">
+        <p id="targetInfo"></p>
+        <label>您的姓名：<input type="text" id="authorName"></label>
+        <label>祝福语：<textarea id="content" rows="3" placeholder="写下对TA的新年祝福~"></textarea></label>
+        <label>选择图案：
+            <select id="shape">
+                <option value="🎀">🎀 蝴蝶结</option>
+                <option value="❤️">❤️ 爱心</option>
+                <option value="🎉">🎉 礼花</option>
+                <option value="🎁">🎁 礼物</option>
+                <option value="✨">✨ 星星</option>
+            </select>
+        </label>
+        <label>胶囊密码（如有）：<input type="password" id="messagePwd"></label>
+        <button id="sendBtn">提交祝福</button>
+        <div id="respMsg" class="message" style="display:none;"></div>
+    </div>
+    </div>
+
+<script>
+const apiBase = '/api';
+document.addEventListener('DOMContentLoaded', function(){
+    const urlParams = new URLSearchParams(window.location.search);
+    const slug = urlParams.get('slug');
+    if (slug) {
+        // 进入胶囊添加流程
+        document.getElementById('createDiv').style.display = 'none';
+        fetch(apiBase + '/capsules/' + slug)
+        .then(res => res.json())
+        .then(data => {
+            if (data.locked) {
+                document.getElementById('messageDiv').style.display = 'block';
+                document.getElementById('targetInfo').innerText = `正在给 ${data.ownerName} 的胶囊添加祝福 (将于 ${new Date(data.unlockAt).toLocaleString()} 解锁)`;
+            } else {
+                // 已解锁: 显示祝福列表
+                let txt = '胶囊已解锁！所有祝福如下：\n';
+                (data.messages || []).forEach(m=>{
+                    txt += `\n${m.authorName}：${m.content}`;
+                });
+                alert(txt);
+                document.getElementById('targetInfo').innerText = '胶囊已解锁，您可查看所有祝福（见弹窗）';
+                document.getElementById('messageDiv').style.display = 'block';
+                document.getElementById('sendBtn').style.display = 'none';
+            }
+        }).catch(err=>{
+            alert('链接无效或服务器错误');
+        });
+    }
+});
+// 创建胶囊
+document.getElementById('createBtn').onclick = function(){
+    const owner = document.getElementById('ownerName').value.trim();
+    const pwd = document.getElementById('capsulePwd').value;
+    if (!owner) { alert('请输入您的姓名'); return; }
+    fetch(apiBase + '/capsules', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ ownerName: owner, password: pwd })
+    }).then(res=>res.json())
+    .then(data=>{
+        const link = window.location.origin + window.location.pathname + '?slug=' + data.slug;
+        document.getElementById('capsuleLink').innerText = link;
+        document.getElementById('linkDiv').style.display = 'block';
+    });
+};
+document.getElementById('copyBtn').onclick = function(){
+    const text = document.getElementById('capsuleLink').innerText;
+    navigator.clipboard.writeText(text).then(()=>{
+        alert('链接已复制');
+    });
+};
+
+// 发送祝福
+document.getElementById('sendBtn').onclick = function(){
+    const author = document.getElementById('authorName').value.trim();
+ const content = document.getElementById('content').value.trim();
+    const shape = document.getElementById('shape').value;
+    const pwd = document.getElementById('messagePwd').value;
+    const slug = new URLSearchParams(window.location.search).get('slug');
+    if (!author || !content) { alert('请填写姓名和祝福'); return; }
+    fetch(apiBase + '/capsules/' + slug + '/messages', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ authorName: author, content: content, shape: shape, password: pwd })
+    }).then(res=>res.json())
+    .then(data=>{
+        const msgDiv = document.getElementById('respMsg');
+        if (data.success) {
+            msgDiv.innerText = '祝福已提交，感谢分享！';
+            msgDiv.style.display = 'block';
+            document.getElementById('authorName').value='';
+            document.getElementById('content').value='';
+        } else {
+            msgDiv.innerText = '错误：' + (data.error||'提交失败');
+            msgDiv.style.display = 'block';
+        }
+    });
+};
+</script>
